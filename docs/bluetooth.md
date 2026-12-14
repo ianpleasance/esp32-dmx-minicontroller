@@ -1,4 +1,4 @@
-# Bluetooth LE control (v0.2)
+# Bluetooth LE control (v0.3.0)
 
 The board advertises as **ESP32-DMX** with one service and one write-only characteristic.
 

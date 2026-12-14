@@ -43,7 +43,7 @@ MOUNTS = [(3.5, 2.8), (68.5, 2.8), (68.5, 57.0), (32.5, 57.2)]
 POST_R, SCREW_CLEAR_R, PILOT_R, CBORE_R, CBORE_DEPTH = 3.0, 1.7, 1.25, 3.2, 2.4
 # lid openings: (name, kind, centre x, centre y, size)
 LID_HOLES = [
-    ("red LED",       "circle", 49.0, 22.4, 4.0),
+    ("red LED",       "circle", 63.0, 22.4, 4.0),
     ("EN button pin", "circle", 24.5, 55.5, 4.4),
     ("BOOT button pin", "circle", 64.0, 36.0, 4.4),
     ("service window: green+blue LED, UART header", "slot", 64.0, 47.0, (4.8, 12.0)),

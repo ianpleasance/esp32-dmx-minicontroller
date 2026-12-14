@@ -1,6 +1,6 @@
 # ESP32 DMX Controller
 
-Version **0.2** (untested on hardware).
+Version **0.3.0** (untested on hardware).
 
 A two-universe DMX512 controller on an ESP32. Control it from a web page, a REST API, Art-Net software, or Bluetooth LE.
 
@@ -34,7 +34,7 @@ A two-universe DMX512 controller on an ESP32. Control it from a web page, a REST
 
 ## Quick start
 
-1. Edit `firmware/src/config.h`: WiFi name and password, optional `API_KEY`.
+1. Edit `firmware/src/config.h`: WiFi name and password, optional `API_KEY` (or set it later on the Settings tab).
 2. `cd firmware && pio run -t upload`.
 3. Open `http://esp32-dmx.local/` or the IP address printed on the serial console (115200 baud). If WiFi fails after 15 s, the board starts an access point called `ESP32-DMX` (password `dmxcontrol`) at `192.168.4.1`.
 4. Try it: `curl -X POST http://esp32-dmx.local/api/universes/0 -H 'Content-Type: application/json' -d '{"channels":[255,128,0]}'`
@@ -63,7 +63,7 @@ The board runs from 5 V through the USB-C socket (J1). It is power only, with no
 
 ## PCB
 
-See [pcb/README.md](pcb/README.md). Upload `pcb/production/esp32-dmx-v0.2-gerbers.zip` to JLCPCB for the board, and `pcb/assembly/*.csv` for assembly. **The board has not been built or checked in a commercial CAD/DRC tool; read the checklist in `pcb/README.md` first.**
+See [pcb/README.md](pcb/README.md). Upload `pcb/production/esp32-dmx-v0.3.0-gerbers.zip` to JLCPCB for the board, and `pcb/assembly/*.csv` for assembly. **The board has not been built or checked in a commercial CAD/DRC tool; read the checklist in `pcb/README.md` first.**
 
 ## Case
 
@@ -73,7 +73,11 @@ See [case/README.md](case/README.md). Print `case/test-fit-wall.stl` first: the 
 
 The HTTP API is plain HTTP, and the API key travels unencrypted. BLE and Art-Net have no authentication at all. Anyone who can reach the board can change your lights. Keep it on a trusted network.
 
-## Status and limitations (v0.2)
+## What is new in 0.3.0
+
+USB input surge and reverse protection, sACN input, ArtPollReply, OTA updates, a hotspot WiFi setup page and a runtime API key. See [CHANGELOG.md](CHANGELOG.md), [docs/sacn.md](docs/sacn.md) and [docs/setup.md](docs/setup.md). The first flash changes the partition table, so it must be done over serial and erases saved data.
+
+## Status and limitations (v0.3.0)
 
 - Not tested on real hardware. The firmware, including the v0.2 programme code, has not been compiled (no toolchain was available when writing it), so expect to fix a compile error or two.
 - DMX levels set by hand are not stored; they reset to 0 on boot. Programmes and the schedule are stored.

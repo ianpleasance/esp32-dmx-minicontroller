@@ -1,4 +1,4 @@
-# PCB v0.2 (72 x 60 mm, 2 layer)
+# PCB v0.3.0 (72 x 60 mm, 2 layer)
 
 ![layout](preview.png)
 
@@ -7,7 +7,7 @@
 | `generate_pcb.py` | Python script that defines the whole board (placement, routing, silkscreen) and writes every file below |
 | `gerbers/` | Gerber and Excellon drill files (the drill files contain 4 plated slots) |
 | `assembly/esp32-dmx-BOM.csv`, `assembly/esp32-dmx-CPL.csv` | JLCPCB assembly files (top side, SMD parts only, including the USB-C socket) |
-| `production/esp32-dmx-v0.2-gerbers.zip` | The `gerbers/` folder zipped for upload |
+| `production/esp32-dmx-v0.3.0-gerbers.zip` | The `gerbers/` folder zipped for upload |
 | `preview.png` | Rendering of the layout |
 
 Regenerate everything with `python3 pcb/generate_pcb.py pcb` (needs Python 3 and matplotlib). It re-runs a clearance check (0.20 mm), a hole-to-copper check and a connectivity check against the netlist each time. Remember to re-zip `gerbers/` afterwards.
@@ -34,11 +34,15 @@ Regenerate everything with `python3 pcb/generate_pcb.py pcb` (needs Python 3 and
 
 ## Ordering at JLCPCB
 
-1. PCB: upload `production/esp32-dmx-v0.2-gerbers.zip`. 2 layers, 1.6 mm. The USB-C shield tabs are plated slots 0.65 mm wide. JLCPCB lists a minimum slot width, so look at the DFM check on upload.
+1. PCB: upload `production/esp32-dmx-v0.3.0-gerbers.zip`. 2 layers, 1.6 mm. The USB-C shield tabs are plated slots 0.65 mm wide. JLCPCB lists a minimum slot width, so look at the DFM check on upload.
 2. Assembly (top side only): upload both CSV files from `assembly/`.
 3. Check each part in the placement viewer. U1, U2, U3, U4, J1 and the LEDs are the most likely to need a rotation or offset fix. Pin 1 of U2 and U3 is the bottom-right pad of each chip. For each LED, cathode is pad 1. For J1, the socket opening must face the board edge.
-4. Part numbers: C701341 (ESP32), C8963 (SP3485), C6186 (AMS1117), C14663, C15849, C72041 (blue LED), C23186 (5.1k 0603) and C165948 (USB-C TYPE-C-31-M-12, extended part, SMT assembly) were confirmed on LCSC or JLCPCB part pages. C15850, C45783, C25804, C21190, C72043 and C22775 were not individually verified against current stock; the BOM tool will flag problems and you can pick an equivalent. C2286 (red LED) comes from a third-party list of basic parts.
+4. Part numbers: C701341 (ESP32), C8963 (SP3485), C6186 (AMS1117), C14663, C15849, C72041 (blue LED), C23186 (5.1k 0603) and C165948 (USB-C TYPE-C-31-M-12, extended part, SMT assembly), C8598 (B5819W Schottky, basic), C3035812 (SMF5.0A TVS, extended) and C22366107 (1.1 A 6 V PTC 1206, SMT assembly) were confirmed on LCSC or JLCPCB part pages. C15850, C45783, C25804, C21190, C72043 and C22775 were not individually verified against current stock; the BOM tool will flag problems and you can pick an equivalent. C2286 (red LED) comes from a third-party list of basic parts.
 5. The blue LED is a 5 mA part driven through 100 ohm (R4) so it isn't too dim at 3.3 V. Change R4 if it is too bright or dim.
+
+## Input protection (v0.3.0)
+
+USB VBUS goes F1 (PTC, 1.1 A hold) then D2 (SMF5.0A TVS to ground, clamps about 9 V) then D1 (B5819W Schottky, blocks reverse polarity) into the 5 V rail. The rail sits about 0.3-0.6 V below VBUS. The TVS stand-off is 5 V, so a charger that sits above 5.25 V will heat it. The PTC is rated 6 V. The new footprints (1206, SOD-123, SOD-123FL) use generic pad sizes and are unchecked; the SOD-123FL TVS shares the SOD-123 pads. Check the diode orientation (pin 1 = cathode, the banded end) and the rotation of D1, D2 in the JLCPCB placement preview, because their CPL rotations are not verified.
 
 ## Hand-soldered parts (not in BOM or CPL)
 

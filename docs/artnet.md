@@ -1,4 +1,4 @@
-# Art-Net input (v0.2)
+# Art-Net input (v0.3.0)
 
 The board listens for Art-Net on **UDP port 6454** once it has joined WiFi (or in access-point mode at `192.168.4.1`). It accepts **ArtDmx** packets (opcode `0x5000`) and ignores everything else.
 
@@ -15,7 +15,7 @@ Packets for other universes are dropped. Change `ARTNET_UNIVERSE_OFFSET` in `con
 
 ## Setting up software
 
-The board does **not** answer ArtPoll, so lighting software won't discover it automatically. Enter its IP address by hand and use unicast.
+The board answers **ArtPoll** with an **ArtPollReply** (name `ESP32-DMX`, 2 output ports), so most Art-Net software lists it automatically. If yours does not, enter the board's IP address by hand and use unicast.
 
 QLC+: *Inputs/Outputs* tab, select **Art-Net**, press Configure, and set the output IP to the board's address and the universe to 0 or 1. Other programs (Resolume, TouchDesigner, Chamsys, etc.) have an equivalent "Art-Net output, unicast, IP, universe" setting.
 
@@ -59,4 +59,4 @@ Afterwards `GET /api/status` shows `artnet_packets` increasing.
 - Art-Net has no authentication. Anyone on the network can send data.
 - Art-Net, the HTTP API and BLE share the same channel buffers; the most recent write wins. If you send Art-Net continuously, API changes to the same channels are overwritten on the next packet.
 - Data shorter than 512 channels only updates the channels sent; the rest keep their last value.
-- sACN (E1.31) and ArtPollReply are not implemented in 0.2.
+- sACN is covered in [sacn.md](sacn.md). ArtPollReply does not report merge or per-port status.

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""ESP32 dual-universe DMX board generator (v0.2) -> Gerber/Excellon/CPL/BOM (JLCPCB).
+"""ESP32 dual-universe DMX board generator (v0.3.0) -> Gerber/Excellon/CPL/BOM (JLCPCB).
 Coordinates: mm, Y up, origin bottom-left of the board."""
 import math, os, sys, csv
 from collections import defaultdict
 
 OUT = sys.argv[1]
 NAME = "esp32-dmx"
-VERSION = "0.2"
+VERSION = "0.3.0"
 W, H = 72.0, 60.0
 MX, MY = 48.0, 47.25            # ESP32 module body centre
 CLR_PLANE = 0.30                # bottom plane clearance to non-GND copper
@@ -33,6 +33,8 @@ FP['R0603'] = [(1, -0.825, 0, 0.8, 0.95), (2, 0.825, 0, 0.8, 0.95)]
 FP['C0603'] = FP['R0603']
 FP['LED0603'] = FP['R0603']          # pad1 = cathode (left), pad2 = anode
 FP['C0805'] = [(1, -0.95, 0, 1.0, 1.45), (2, 0.95, 0, 1.0, 1.45)]
+FP['F1206'] = [(1, -1.6, 0, 1.2, 1.8), (2, 1.6, 0, 1.2, 1.8)]
+FP['SOD123'] = [(1, -1.7, 0, 1.0, 1.4), (2, 1.7, 0, 1.0, 1.4)]   # pad 1 = cathode
 FP['SOIC8'] = [(i, -2.7, round(1.905 - (i - 1) * 1.27, 4), 1.6, 0.6) for i in range(1, 5)] + \
               [(i, 2.7, round(-1.905 + (i - 5) * 1.27, 4), 1.6, 0.6) for i in range(5, 9)]
 FP['SOT223'] = [(1, -3.15, 2.3, 2.0, 1.5), (2, -3.15, 0, 2.0, 1.5), (3, -3.15, -2.3, 2.0, 1.5),
@@ -75,18 +77,22 @@ place('U3', 'SOIC8', UX, 43.0, 180, {2: '3V3', 3: '3V3', 4: 'DI1', 5: 'GND', 6: 
       'SP3485EN-L/TR', '', 'C8963', 'SOIC-8')
 place('U2', 'SOIC8', UX, 26.0, 180, {2: '3V3', 3: '3V3', 4: 'DI0', 5: 'GND', 6: 'A0', 7: 'B0', 8: '3V3'},
       'SP3485EN-L/TR', '', 'C8963', 'SOIC-8')
-place('U4', 'SOT223', 44.0, 18.8, 90, {1: 'GND', 2: '3V3', 3: '5V', 4: '3V3'},
+place('U4', 'SOT223', 58.0, 18.8, 90, {1: 'GND', 2: '3V3', 3: '5V', 4: '3V3'},
       'AMS1117-3.3', '', 'C6186', 'SOT-223')
-place('C1', 'C0805', 49.0, 15.7, 90, {1: 'GND', 2: '5V'}, '10uF', '10uF', 'C15850', '0805')
-place('C2', 'C0805', 44.0, 25.0, 0, {1: '3V3', 2: 'GND'}, '22uF', '22uF', 'C45783', '0805')
+place('C1', 'C0805', 63.0, 15.7, 90, {1: 'GND', 2: '5V'}, '10uF', '10uF', 'C15850', '0805')
+place('C2', 'C0805', 58.0, 25.0, 0, {1: '3V3', 2: 'GND'}, '22uF', '22uF', 'C45783', '0805')
 place('C3', 'C0603', 25.8, 39.5, 0, {1: 'GND', 2: '3V3'}, '100nF', '100nF', 'C14663', '0603')
 place('C4', 'C0603', 25.8, 22.5, 0, {1: 'GND', 2: '3V3'}, '100nF', '100nF', 'C14663', '0603')
 place('C5', 'C0603', 36.0, 52.5, 90, {1: '3V3', 2: 'GND'}, '100nF', '100nF', 'C14663', '0603')
 place('C6', 'C0805', 34.0, 52.6, 90, {1: '3V3', 2: 'GND'}, '10uF', '10uF', 'C15850', '0805')
 place('C7', 'C0603', 26.0, 48.7, 90, {1: 'GND', 2: 'EN'}, '1uF', '1uF', 'C15849', '0603')
 place('R1', 'R0603', 28.6, 50.6, 90, {1: 'EN', 2: '3V3'}, '10k', '10k', 'C25804', '0603')
-place('R2', 'R0603', 49.0, 18.7, 90, {1: '5V', 2: 'LEDA'}, '1k', '1k', 'C21190', '0603')
-place('LED1', 'LED0603', 49.0, 22.4, 270, {1: 'GND', 2: 'LEDA'}, 'Red LED', 'Red', 'C2286', '0603')
+place('R2', 'R0603', 63.0, 18.7, 90, {1: '5V', 2: 'LEDA'}, '1k', '1k', 'C21190', '0603')
+place('LED1', 'LED0603', 63.0, 22.4, 270, {1: 'GND', 2: 'LEDA'}, 'Red LED', 'Red', 'C2286', '0603')
+# input protection: PTC fuse -> TVS across the fused rail -> Schottky (reverse-polarity block) -> 5V
+place('F1', 'F1206', 53.4, 10.05, 0, {1: 'VBUS', 2: 'VF'}, 'PTC 1.1A 6V', '1.1A', 'C22366107', '1206')
+place('D1', 'SOD123', 58.65, 10.05, 180, {1: '5V', 2: 'VF'}, 'B5819W Schottky', '40V 1A', 'C8598', 'SOD-123')
+place('D2', 'SOD123', 55.0, 6.4, 270, {1: 'VF', 2: 'GND'}, 'SMF5.0A TVS', '5V', 'C3035812', 'SOD-123FL')
 place('R5', 'R0603', 42.75, 10.8, 90, {1: 'CC1', 2: 'GND'}, '5.1k', '5.1k', 'C23186', '0603')
 place('R6', 'R0603', 45.75, 10.8, 90, {1: 'CC2', 2: 'GND'}, '5.1k', '5.1k', 'C23186', '0603')
 place('R3', 'R0603', 60.9, 42.35, 0, {1: 'LED_G', 2: 'LEDGA'}, '1k', '1k', 'C21190', '0603')
@@ -99,8 +105,8 @@ place('LED3', 'LED0603', 64.0, 44.0, 180, {1: 'GND', 2: 'LEDBA'}, 'Blue LED', 'B
 # ---- USB-C receptacle (Korean Hroparts TYPE-C-31-M-12, LCSC C165948): power only (VBUS, GND, CC1, CC2)
 # Geometry from KiCad footprint USB_C_Receptacle_HRO_TYPE-C-31-M-12 (KiCad coords are y-down, so by = cy - fy).
 USBX, USBY = 44.0, 3.9            # footprint origin; board edge y=0 sits at footprint y=+3.9
-usb_nets = {-3.25: 'GND', -2.45: '5V', -1.75: 'NC_J1_B8', -1.25: 'CC1', -0.75: 'NC_J1_B7', -0.25: 'NC_J1_A6',
-            0.25: 'NC_J1_A7', 0.75: 'NC_J1_B6', 1.25: 'NC_J1_A8', 1.75: 'CC2', 2.45: '5V', 3.25: 'GND'}
+usb_nets = {-3.25: 'GND', -2.45: 'VBUS', -1.75: 'NC_J1_B8', -1.25: 'CC1', -0.75: 'NC_J1_B7', -0.25: 'NC_J1_A6',
+            0.25: 'NC_J1_A7', 0.75: 'NC_J1_B6', 1.25: 'NC_J1_A8', 1.75: 'CC2', 2.45: 'VBUS', 3.25: 'GND'}
 for k, (fx, net) in enumerate(usb_nets.items()):
     wide = abs(fx) > 2.0
     w = 0.6 if wide else 0.3
@@ -201,24 +207,29 @@ T('bot', '3V3', bus, 0.6)
 T('top', 'CC1', [P('J1', 'P4'), P('R5', 1)], 0.25)
 T('top', 'CC2', [P('J1', 'P10'), (45.75, 8.8), P('R6', 1)], 0.25)
 T('top', 'GND', [P('R5', 2), (42.75, 12.4), (45.75, 12.4), P('R6', 2)], 0.25); V(44.25, 12.4, 'GND')
-# VBUS: both pad pairs joined, then to U4 pin 3 / C1 / LED resistor
-T('top', '5V', [P('J1', 'P2'), (P('J1', 'P2')[0], 13.4), (46.3, 13.4), P('U4', 3)], 0.5)
-T('top', '5V', [P('J1', 'P11'), (P('J1', 'P11')[0], 8.9), (47.6, 10.05), (47.6, 16.65), P('C1', 2)], 0.5)
-T('top', '5V', [(47.6, 13.4), (46.3, 13.4)], 0.5)
+# VBUS (raw, from the connector): both pad pairs joined, then east to the protection chain
+T('top', 'VBUS', [P('J1', 'P2'), (P('J1', 'P2')[0], 13.4), (47.6, 13.4), (47.6, 10.05)], 0.5)
+T('top', 'VBUS', [P('J1', 'P11'), (P('J1', 'P11')[0], 8.9), (47.6, 10.05), P('F1', 1)], 0.5)
+# F1 -> VF; TVS D2 and Schottky D1 hang off VF; D1 cathode is the protected 5 V rail
+T('top', 'VF', [P('F1', 2), P('D1', 2)], 0.5)
+T('top', 'VF', [(55.0, 10.05), P('D2', 1)], 0.5)
+T('top', 'GND', [P('D2', 2), (55.0, 3.3)], 0.4); V(55.0, 3.3, 'GND')
+T('top', '5V', [P('D1', 1), P('U4', 3)], 0.6)
+T('top', '5V', [P('C1', 2), (61.7, 16.65), (61.7, 15.65), P('U4', 3)], 0.5)
 T('top', '5V', [P('C1', 2), P('R2', 1)], 0.3)
 # USB ground pads tie to the shield tabs, which connect to the bottom plane
 T('top', 'GND', [P('J1', 'P1'), (P('J1', 'P1')[0] - 0.4, 7.2), P('J1', 'S3')], 0.4)
 T('top', 'GND', [P('J1', 'P12'), (P('J1', 'P12')[0] + 0.4, 7.2), P('J1', 'S4')], 0.4)
 # regulator
-T('top', 'GND', [P('U4', 1), (41.7, 18.4)], 0.4); V(41.7, 18.4, 'GND')
+T('top', 'GND', [P('U4', 1), (55.7, 18.4)], 0.4); V(55.7, 18.4, 'GND')
 T('top', '3V3', [P('U4', 2), P('U4', 4)], 0.6)
 T('top', '3V3', [P('U4', 4), (35.3, 22.5)], 0.5)
-T('top', '3V3', [(43.0, 22.9), P('C2', 1)], 0.5)
-T('top', 'GND', [P('C2', 2), (46.4, 25.0)], 0.4); V(46.4, 25.0, 'GND')
-T('top', 'GND', [P('C1', 1), (50.3, 14.75)], 0.4); V(50.3, 14.75, 'GND')
+T('top', '3V3', [(57.0, 22.9), P('C2', 1)], 0.5)
+T('top', 'GND', [P('C2', 2), (60.4, 25.0)], 0.4); V(60.4, 25.0, 'GND')
+T('top', 'GND', [P('C1', 1), (64.3, 14.75)], 0.4); V(64.3, 14.75, 'GND')
 # power LED
 T('top', 'LEDA', [P('R2', 2), P('LED1', 2)], 0.3)
-T('top', 'GND', [P('LED1', 1), (49.0, 24.55)], 0.3); V(49.0, 24.55, 'GND')
+T('top', 'GND', [P('LED1', 1), (63.0, 24.55)], 0.3); V(63.0, 24.55, 'GND')
 
 # --- right side: UART header, boot button
 T('top', 'TXD', [P('U1', 35), P('J4', '2')], 0.25)
@@ -255,7 +266,7 @@ silk_text += [
     ("XLR: 1 GND  2 D-  3 D+", 28.0, 9.4, 1.0),
     ("GND", 67.6, 51.24, 1.1), ("TX", 66.9, 48.70, 1.1), ("RX", 66.9, 46.16, 1.1),
     ("EN", 24.5, 55.5, 1.1), ("BOOT", 64.0, 36.0, 1.1),
-    ("5V USB-C", 33.0, 4.2, 1.0), ("PWR", 52.4, 22.4, 1.0), ("0", 68.6, 42.35, 1.0), ("1", 68.6, 44.0, 1.0),
+    ("5V USB-C", 33.0, 4.2, 1.0), ("PWR", 66.4, 22.4, 1.0), ("0", 68.6, 42.35, 1.0), ("1", 68.6, 44.0, 1.0),
 ]
 # connector outlines (body footprints from the manufacturer-derived KiCad footprints)
 for sx_ in (-4.7, 4.7):          # side marks only: a full outline would run over the SMD pads

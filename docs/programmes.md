@@ -1,6 +1,6 @@
-# Stored programmes and schedule (v0.2)
+# Stored programmes and schedule (v0.3.0)
 
-A programme is a timeline of DMX commands. It is stored as a JSON file in the board's flash (LittleFS, about 128 KB in total), so it survives power cycles. You can create, edit, load, save, import, export, delete and run programmes from the web UI (**Programmes** tab) or the API. A weekly schedule can start programmes at set times, using the clock from NTP.
+A programme is a timeline of DMX commands. It is stored as a JSON file in the board's flash (LittleFS, about 190 KB in total), so it survives power cycles. You can create, edit, load, save, import, export, delete and run programmes from the web UI (**Programmes** tab) or the API. A weekly schedule can start programmes at set times, using the clock from NTP.
 
 Programmes write to the same DMX buffers as the faders, API, Art-Net and BLE. The most recent write wins.
 

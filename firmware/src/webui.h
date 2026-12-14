@@ -29,8 +29,18 @@ textarea{width:100%;box-sizing:border-box;height:260px;font:12px ui-monospace,mo
  <button id="bo" class="d">Blackout</button>
  <input id="k" type="password" placeholder="API key" size="10">
 </header>
-<nav><button id="t1" class="on">Faders</button><button id="t2">Programmes</button></nav>
+<nav><button id="t1" class="on">Faders</button><button id="t2">Programmes</button><button id="t3">Settings</button></nav>
 <main id="m"></main>
+<main id="se" class="hide">
+ <h3>WiFi <small id="wst" style="font-weight:normal;color:#999"></small></h3>
+ <div class="bar"><button id="wscan">Scan</button><select id="wl"></select></div>
+ <div class="bar"><input id="ws" placeholder="SSID" size="16"><input id="wp" type="password" placeholder="password" size="14"><button id="wsave">Save &amp; restart</button></div>
+ <h3>API key</h3>
+ <div class="bar"><input id="nk" type="password" placeholder="new key (min 4, empty = none)" size="22"><button id="ksave">Set key</button></div>
+ <h3>Firmware <small id="fw" style="font-weight:normal;color:#999"></small></h3>
+ <div class="bar"><input type="file" id="fb" accept=".bin"><button id="fup">Upload &amp; restart</button></div>
+ <div id="ss" style="font-size:12px;color:#9c9;margin:6px 0"></div>
+</main>
 <main id="pg" class="hide">
  <div class="bar">
   <select id="pl"></select><button id="pload">Load</button><button id="pnew">New</button>
@@ -73,7 +83,14 @@ setInterval(async()=>{
 /* ---- programmes ---- */
 const DAYS=['mon','tue','wed','thu','fri','sat','sun'];
 const NEWP={name:'New programme',loop:false,duration:10000,onEnd:'blackout',steps:[{t:0,do:'set',u:0,ch:{1:255,2:0,3:0}},{t:5000,do:'fade',u:0,ch:{1:0,3:255},ms:2000}]};
-function tab(n){$('#m').classList.toggle('hide',n!=1);$('#pg').classList.toggle('hide',n!=2);$('#t1').classList.toggle('on',n==1);$('#t2').classList.toggle('on',n==2);if(n==2)plist()}
+function tab(n){$('#m').classList.toggle('hide',n!=1);$('#pg').classList.toggle('hide',n!=2);$('#se').classList.toggle('hide',n!=3);for(let i=1;i<4;i++)$('#t'+i).classList.toggle('on',n==i);if(n==2)plist();if(n==3)sinfo()}
+const ssay=(t,bad)=>{$('#ss').style.color=bad?'#e88':'#9c9';$('#ss').textContent=t};
+async function sinfo(){try{const s=await api('status');$('#fw').textContent='v'+s.version+(s.ota?' · OTA on':'');$('#wst').textContent=(s.mode=='ap'?'hotspot':'connected')+' '+(s.ip||'')+(s.api_key_set?' · key set':' · no key')}catch(e){}}
+$('#t3').onclick=()=>tab(3);
+$('#wscan').onclick=async()=>{ssay('scanning...');try{const r=await api('wifi/scan');const l=$('#wl');l.innerHTML='';r.networks.sort((a,b)=>b.rssi-a.rssi).forEach(n=>l.add(new Option(n.ssid+' ('+n.rssi+' dBm'+(n.open?', open':'')+')',n.ssid)));l.onchange=()=>$('#ws').value=l.value;if(l.value)$('#ws').value=l.value;ssay(r.networks.length+' networks')}catch(e){ssay('scan failed '+e.message,1)}};
+$('#wsave').onclick=async()=>{try{await api('wifi','POST',{ssid:$('#ws').value,pass:$('#wp').value});ssay('saved, restarting - reconnect to the new network')}catch(e){ssay('failed '+e.message,1)}};
+$('#ksave').onclick=async()=>{const k=$('#nk').value;try{await api('key','POST',{key:k});localStorage.setItem('k',k);$('#k').value=k;$('#nk').value='';ssay(k?'key set':'key removed');sinfo()}catch(e){ssay('failed '+e.message,1)}};
+$('#fup').onclick=async()=>{const f=$('#fb').files[0];if(!f){ssay('choose a .bin first',1);return}if(!confirm('Flash '+f.name+'? Lights go to blackout and the board restarts.'))return;ssay('uploading...');const fd=new FormData();fd.append('fw',f);const h={},k=localStorage.getItem('k');if(k)h['X-API-Key']=k;try{const r=await fetch('/api/update',{method:'POST',headers:h,body:fd});const j=await r.json();ssay(r.ok?'updated - restarting, reload in 20 s':'failed: '+j.message,!r.ok)}catch(e){ssay('upload failed '+e.message,1)}};
 const say=(t,bad)=>{$('#ps').style.color=bad?'#e88':'#9c9';$('#ps').textContent=t};
 async function plist(){
  try{const d=await api('programmes');$('#pl').innerHTML='';d.programmes.forEach(p=>$('#pl').add(new Option(p.name+' ('+p.bytes+' B)',p.name)));
@@ -123,4 +140,32 @@ setInterval(async()=>{if($('#pg').classList.contains('hide'))return;try{const t=
  $('#bo').onclick=async()=>{await api('universes/'+U+'/blackout','POST');vals.fill(0);draw()};
  load();
 })();
+</script></body></html>)rawliteral";
+
+static const char SETUP_HTML[] PROGMEM = R"rawliteral(<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP32 DMX setup</title>
+<style>:root{color-scheme:dark}body{font:16px system-ui;margin:0;padding:16px;background:#111;color:#eee;max-width:460px}
+select,input,button{font:inherit;padding:10px;border-radius:8px;border:1px solid #444;background:#262626;color:#eee;width:100%;box-sizing:border-box;margin:5px 0}
+button{background:#2d4f8a;cursor:pointer}a{color:#8ab}#m{color:#9c9;min-height:1.4em}</style></head><body>
+<h2>ESP32 DMX - WiFi setup</h2>
+<p>Pick your network and enter its password. The board restarts and joins it, then is reachable at <b>http://esp32-dmx.local</b> or the IP shown by your router.</p>
+<button id="sc">Scan for networks</button>
+<select id="l" size="6"></select>
+<input id="s" placeholder="Network name (SSID)" autocapitalize="off" autocorrect="off">
+<input id="p" type="password" placeholder="Password">
+<hr>
+<p>Optional: set an API key now (min 4 characters). It is needed for all later changes.</p>
+<input id="k" type="password" placeholder="API key (optional)">
+<button id="go">Save and connect</button>
+<div id="m"></div>
+<p><a href="/ui">Open the controller anyway</a></p>
+<script>
+const $=q=>document.querySelector(q);
+const call=async(p,m,b)=>{const h={'Content-Type':'application/json'},k=localStorage.getItem('k');if(k)h['X-API-Key']=k;const r=await fetch('/api/'+p,{method:m||'GET',headers:h,body:b?JSON.stringify(b):undefined});if(!r.ok)throw new Error((await r.text())||r.status);return r.json()};
+$('#sc').onclick=async()=>{$('#m').textContent='Scanning...';try{const r=await call('wifi/scan');const l=$('#l');l.innerHTML='';r.networks.sort((a,b)=>b.rssi-a.rssi).forEach(n=>l.add(new Option(n.ssid+'  ('+n.rssi+' dBm'+(n.open?', open':'')+')',n.ssid)));$('#m').textContent=r.networks.length+' found'}catch(e){$('#m').textContent='Scan failed: '+e.message}};
+$('#l').onchange=e=>$('#s').value=e.target.value;
+$('#go').onclick=async()=>{const s=$('#s').value,p=$('#p').value,k=$('#k').value;if(!s){$('#m').textContent='Enter a network name';return}
+ try{if(k){await call('key','POST',{key:k});localStorage.setItem('k',k)}
+ await call('wifi','POST',{ssid:s,pass:p});$('#m').textContent='Saved. Restarting - reconnect your phone to your normal WiFi.'}catch(e){$('#m').textContent='Failed: '+e.message}};
 </script></body></html>)rawliteral";

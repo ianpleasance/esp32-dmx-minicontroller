@@ -1,6 +1,6 @@
-# 3D-printable case (v0.2)
+# 3D-printable case (v0.3.0)
 
-A two-part case for the v0.2 board: a base with the XLR and USB-C openings, and a lid that clamps the board down.
+A two-part case for the v0.3.0 board: a base with the XLR and USB-C openings, and a lid that clamps the board down.
 
 | File | What it is |
 |---|---|

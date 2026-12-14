@@ -1,6 +1,7 @@
 // ESP32 multi-universe DMX512 controller
 // Control via: HTTP web UI + REST API (WiFi), Art-Net (WiFi/UDP), BLE GATT write.
 // Stored programmes + weekly scheduler (NTP time) - see programmes.h
+// Also: sACN (E1.31) input, ArtPollReply, OTA updates, WiFi/API-key setup page.
 #include <Arduino.h>
 #include <WiFi.h>
 #include <ESPmDNS.h>
@@ -11,6 +12,12 @@
 #include <ArduinoJson.h>
 #include <driver/uart.h>
 #include <time.h>
+#include <DNSServer.h>
+#include <ArduinoOTA.h>
+#include <Update.h>
+#if SACN_ENABLED
+#include <lwip/igmp.h>
+#endif
 #include "config.h"
 #include "webui.h"
 #if BLE_ENABLED
@@ -26,6 +33,9 @@ static HardwareSerial dmxSerial1(1), dmxSerial2(2);
 static volatile uint32_t artnetPackets = 0;
 static volatile bool bleConnected = false;
 static bool apMode = false;
+static String apiKey;                 // runtime API key (flash), default from config.h
+static volatile uint32_t sacnPackets = 0;
+static DNSServer dns;                 // captive portal in hotspot mode
 
 // ---------------------------------------------------------------- DMX output
 // Each physical universe has its own task that continuously sends frames.
@@ -92,7 +102,7 @@ static void sendMsg(int code, const char* key, const char* msg) {
 }
 
 static bool guard() {
-  if (strlen(API_KEY) && server.header("X-API-Key") != API_KEY) {
+  if (apiKey.length() && server.header("X-API-Key") != apiKey) {
     sendMsg(401, "error", "unauthorized");
     return false;
   }
@@ -131,6 +141,9 @@ static void handleStatus() {
   d["artnet_packets"] = artnetPackets;
   d["ble_connected"] = bleConnected;
   d["free_heap"] = ESP.getFreeHeap();
+  d["api_key_set"] = apiKey.length() > 0;
+  d["sacn_packets"] = sacnPackets;
+  d["ota"] = OTA_ENABLED;
   struct tm ti;
   d["time_synced"] = timeSynced(ti);
   d["programme_running"] = progRunning ? cur.name : String("");
@@ -396,10 +409,85 @@ static void seedSampleProgramme() {
   Serial.println("Wrote sample programme 'demo-show'");
 }
 
-static void handleRoot() { server.send_P(200, "text/html", INDEX_HTML); }
+// ---------------------------------------------------------------- setup: WiFi scan, API key, OTA
+static void handleWifiScan() {
+  if (!guard()) return;
+  int n = WiFi.scanNetworks();
+  JsonDocument d;
+  JsonArray a = d["networks"].to<JsonArray>();
+  for (int i = 0; i < n; i++) {
+    String ssid = WiFi.SSID(i);
+    if (!ssid.length()) continue;
+    bool dup = false;
+    for (JsonObject o : a) if (ssid == o["ssid"].as<const char*>()) dup = true;
+    if (dup) continue;
+    JsonObject o = a.add<JsonObject>();
+    o["ssid"] = ssid;
+    o["rssi"] = WiFi.RSSI(i);
+    o["open"] = WiFi.encryptionType(i) == WIFI_AUTH_OPEN;
+  }
+  WiFi.scanDelete();
+  sendJson(200, d);
+}
+
+// POST /api/key {"key":"new"}  - empty string removes the key (API open to anyone on the network)
+static void handleKey() {
+  if (!guard()) return;
+  JsonDocument doc; if (!readBody(doc)) return;
+  if (!doc["key"].is<const char*>()) { sendMsg(400, "error", "key required (empty string disables)"); return; }
+  String k = doc["key"].as<const char*>();
+  if (k.length() > 64) { sendMsg(400, "error", "key too long (max 64)"); return; }
+  if (k.length() && k.length() < 4) { sendMsg(400, "error", "key too short (min 4 characters)"); return; }
+  Preferences p; p.begin("dmx", false); p.putString("apikey", k); p.end();
+  apiKey = k;
+#if OTA_ENABLED
+  ArduinoOTA.setPassword(apiKey.c_str());
+#endif
+  JsonDocument r; r["ok"] = true; r["api_key_set"] = apiKey.length() > 0;
+  sendJson(200, r);
+}
+
+static bool updateOk = false;
+static String updateErr;
+
+// POST /api/update (multipart form, any field name, the .bin from "pio run" / "Export compiled binary")
+static void handleUpdateUpload() {
+  HTTPUpload& up = server.upload();
+  if (up.status == UPLOAD_FILE_START) {
+    updateOk = false; updateErr = "";
+    if (apiKey.length() && server.header("X-API-Key") != apiKey) { updateErr = "unauthorized"; return; }
+    progStop(true);                                    // lights off while flashing
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) updateErr = Update.errorString();
+  } else if (up.status == UPLOAD_FILE_WRITE) {
+    if (!updateErr.length() && Update.write(up.buf, up.currentSize) != up.currentSize) updateErr = Update.errorString();
+  } else if (up.status == UPLOAD_FILE_END) {
+    if (!updateErr.length()) {
+      if (Update.end(true)) updateOk = true; else updateErr = Update.errorString();
+    } else if (Update.isRunning()) Update.abort();
+  } else if (up.status == UPLOAD_FILE_ABORTED) {
+    Update.abort(); updateErr = "aborted";
+  }
+}
+
+static void handleUpdateDone() {
+  if (updateErr == "unauthorized") { sendMsg(401, "error", "unauthorized"); return; }
+  if (!updateOk) { sendMsg(500, "error", updateErr.length() ? updateErr.c_str() : "no firmware received"); return; }
+  sendMsg(200, "ok", "updated, restarting");
+  delay(500);
+  ESP.restart();
+}
+
+static void handleRoot() { server.send_P(200, "text/html", apMode ? SETUP_HTML : INDEX_HTML); }
+static void handleUi()   { server.send_P(200, "text/html", INDEX_HTML); }
+static void handleSetup(){ server.send_P(200, "text/html", SETUP_HTML); }
 
 static void handleNotFound() {
   if (server.method() == HTTP_OPTIONS) { cors(); server.send(204); return; }
+  if (apMode && !server.uri().startsWith("/api")) {      // captive portal: send every stray page to the setup page
+    server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/", true);
+    server.send(302, "text/plain", "");
+    return;
+  }
   sendMsg(404, "error", "not found");
 }
 
@@ -408,6 +496,11 @@ static void setupHttp() {
   server.collectHeaders(hdrs, 1);
 
   server.on("/", HTTP_GET, handleRoot);
+  server.on("/ui", HTTP_GET, handleUi);
+  server.on("/setup", HTTP_GET, handleSetup);
+  server.on("/api/wifi/scan", HTTP_GET, handleWifiScan);
+  server.on("/api/key", HTTP_POST, handleKey);
+  server.on("/api/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
   server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/universes", HTTP_GET, handleListUniverses);
   server.on("/api/blackout", HTTP_POST, handleBlackoutAll);
@@ -464,10 +557,17 @@ static void setupWifi() {
   if (WiFi.status() == WL_CONNECTED) {
     Serial.printf("IP: %s\n", WiFi.localIP().toString().c_str());
     startNtp();                       // SNTP only makes sense with an internet-connected network
+#if OTA_ENABLED
+    ArduinoOTA.setHostname(HOSTNAME);
+    if (apiKey.length()) ArduinoOTA.setPassword(apiKey.c_str());
+    ArduinoOTA.onStart([]() { progStop(true); });
+    ArduinoOTA.begin();
+#endif
   } else {
     apMode = true;
-    WiFi.mode(WIFI_AP);
+    WiFi.mode(WIFI_AP_STA);            // AP_STA so the setup page can scan for networks
     WiFi.softAP(AP_SSID, AP_PASS);
+    dns.start(53, "*", WiFi.softAPIP());
     Serial.printf("WiFi failed, AP '%s' at %s\n", AP_SSID, WiFi.softAPIP().toString().c_str());
   }
   if (MDNS.begin(HOSTNAME)) MDNS.addService("http", "tcp", 80);
@@ -476,20 +576,95 @@ static void setupWifi() {
 // ---------------------------------------------------------------- Art-Net input
 #if ARTNET_ENABLED
 static WiFiUDP artnet;
+
+// ArtPollReply (OpPollReply 0x2100, 239 bytes): lets Art-Net software discover the board.
+static void sendArtPollReply(IPAddress sender) {
+  uint8_t r[239];
+  memset(r, 0, sizeof(r));
+  memcpy(r, "Art-Net\0", 8);
+  r[8] = 0x00; r[9] = 0x21;                                   // opcode 0x2100, low byte first
+  IPAddress ip = apMode ? WiFi.softAPIP() : WiFi.localIP();
+  for (int i = 0; i < 4; i++) { r[10 + i] = ip[i]; r[207 + i] = ip[i]; }
+  r[14] = 0x36; r[15] = 0x19;                                 // UDP port 6454
+  r[16] = 0; r[17] = 3;                                       // firmware version (0.3)
+  int u0 = ARTNET_UNIVERSE_OFFSET;
+  r[18] = (u0 >> 8) & 0x7F; r[19] = (u0 >> 4) & 0x0F;         // NetSwitch, SubSwitch
+  r[23] = 0xC0;                                               // status1: indicators normal
+  r[24] = 0xF0; r[25] = 0x7F;                                 // ESTA code 0x7FF0 (prototype/development)
+  strncpy((char*)&r[26], "ESP32-DMX", 17);                    // short name (18 bytes)
+  snprintf((char*)&r[44], 63, "ESP32 DMX controller v%s", FW_VERSION);
+  snprintf((char*)&r[108], 63, "#0001 [%04u] OK", (unsigned)(artnetPackets % 10000));
+  r[173] = MAX_UNIVERSES;                                     // number of ports (low byte)
+  for (int i = 0; i < MAX_UNIVERSES && i < 4; i++) {
+    r[174 + i] = 0x80;                                        // port type: outputs DMX512 from Art-Net
+    r[182 + i] = 0x80;                                        // good output: data being transmitted
+    r[190 + i] = (u0 + i) & 0x0F;                             // SwOut: low nibble of the port address
+  }
+  r[200] = 0x00;                                              // style: StNode
+  uint8_t mac[6]; WiFi.macAddress(mac); memcpy(&r[201], mac, 6);
+  r[211] = 1;                                                 // bind index
+  r[212] = 0x09;                                              // status2: web config, 15-bit port address
+  IPAddress dst = apMode ? sender : WiFi.broadcastIP();
+  artnet.beginPacket(dst, 6454);
+  artnet.write(r, sizeof(r));
+  artnet.endPacket();
+}
+
 static void pollArtnet() {
   int n = artnet.parsePacket();
-  if (n < 18) return;
+  if (n < 10) return;
+  IPAddress from = artnet.remoteIP();
   uint8_t buf[530];
   n = artnet.read(buf, sizeof(buf));
-  if (n < 18 || memcmp(buf, "Art-Net\0", 8) != 0) return;
+  if (n < 10 || memcmp(buf, "Art-Net\0", 8) != 0) return;
   uint16_t op = buf[8] | (buf[9] << 8);
-  if (op != 0x5000) return;                       // OpDmx only
+  if (op == 0x2000) { sendArtPollReply(from); return; }      // OpPoll
+  if (op != 0x5000 || n < 18) return;                         // OpDmx only
   int u = (int)(buf[14] | (buf[15] << 8)) - ARTNET_UNIVERSE_OFFSET;
   if (!validUniverse(u)) return;
   int len = (buf[16] << 8) | buf[17];
   len = min(len, min(DMX_SLOTS, n - 18));
   memcpy(&dmxData[u][1], &buf[18], len);
   artnetPackets++;
+}
+#endif
+
+// ---------------------------------------------------------------- sACN (E1.31) input
+// Joins the multicast group of every universe (239.255.hi.lo, UDP 5568) and also accepts unicast.
+// sACN universe N -> index N - SACN_UNIVERSE_OFFSET (default 1: universe 1 = index 0).
+// Priority, sync and source merging are not implemented: the latest packet wins.
+#if SACN_ENABLED
+static WiFiUDP sacn;
+
+static void setupSacn() {
+  sacn.begin(5568);                                   // unicast works immediately
+  ip4_addr_t ifa; ifa.addr = (uint32_t)WiFi.localIP();
+  for (int u = 0; u < MAX_UNIVERSES; u++) {           // multicast groups 239.255.hi.lo
+    int uni = u + SACN_UNIVERSE_OFFSET;
+    ip4_addr_t g; IP4_ADDR(&g, 239, 255, (uni >> 8) & 0xFF, uni & 0xFF);
+    igmp_joingroup(&ifa, &g);
+  }
+}
+
+static void pollSacn() {
+  int n = sacn.parsePacket();
+  if (n < 126) { if (n > 0) { uint8_t junk[64]; sacn.read(junk, sizeof(junk)); } return; }
+  static uint8_t buf[638];
+  n = sacn.read(buf, sizeof(buf));
+  if (n < 126) return;
+  static const uint8_t acn[12] = {'A', 'S', 'C', '-', 'E', '1', '.', '1', '7', 0, 0, 0};
+  if (buf[0] != 0x00 || buf[1] != 0x10 || memcmp(&buf[4], acn, 12) != 0) return;
+  if (buf[18] || buf[19] || buf[20] || buf[21] != 0x04) return;   // root vector: data packet
+  if (buf[40] || buf[41] || buf[42] || buf[43] != 0x02) return;   // framing vector: data packet
+  if (buf[117] != 0x02 || buf[125] != 0x00) return;               // DMP set-property, DMX start code 0
+  if (buf[112] & 0xC0) return;                                    // preview data / stream terminated
+  int u = ((buf[113] << 8) | buf[114]) - SACN_UNIVERSE_OFFSET;
+  if (!validUniverse(u)) return;
+  int count = (buf[123] << 8) | buf[124];                         // property count includes the start code
+  int len = min(count - 1, min(DMX_SLOTS, n - 126));
+  if (len <= 0) return;
+  memcpy(&dmxData[u][1], &buf[126], len);
+  sacnPackets++;
 }
 #endif
 
@@ -536,6 +711,7 @@ static void setupBle() {
 void setup() {
   Serial.begin(115200);
   memset(dmxData, 0, sizeof(dmxData));
+  { Preferences p; p.begin("dmx", true); apiKey = p.getString("apikey", API_KEY); p.end(); }
 
   for (int u = 0; u < MAX_UNIVERSES; u++) {
     if (DMX_OUT[u].uart == 1 || DMX_OUT[u].uart == 2) {
@@ -551,6 +727,9 @@ void setup() {
 #if ARTNET_ENABLED
   artnet.begin(6454);
 #endif
+#if SACN_ENABLED
+  if (!apMode) setupSacn();
+#endif
 #if BLE_ENABLED
   setupBle();
 #endif
@@ -559,6 +738,13 @@ void setup() {
 
 void loop() {
   server.handleClient();
+  if (apMode) dns.processNextRequest();
+#if OTA_ENABLED
+  if (!apMode) ArduinoOTA.handle();
+#endif
+#if SACN_ENABLED
+  if (!apMode) pollSacn();
+#endif
   progTick();
   scheduleTick();
 #if ARTNET_ENABLED

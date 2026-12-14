@@ -1,4 +1,4 @@
-# HTTP API (v0.2)
+# HTTP API (v0.3.0)
 
 Base URL: `http://esp32-dmx.local` (port 80) or the board's IP address. All API paths start with `/api`. Requests and responses are JSON. CORS is enabled (`Access-Control-Allow-Origin: *`).
 
@@ -11,7 +11,7 @@ Base URL: `http://esp32-dmx.local` (port 80) or the board's IP address. All API 
 
 ## Authentication
 
-If `API_KEY` is set in `config.h`, every `/api` request must include the header:
+If an API key is set (default from `API_KEY` in `config.h`, changeable at runtime with `POST /api/key`), every `/api` request must include the header:
 
 ```
 X-API-Key: your-key
@@ -24,7 +24,7 @@ A missing or wrong key returns `401 {"error":"unauthorized"}`. The key is sent u
 ### GET /api/status
 
 ```json
-{"version":"0.2","mode":"sta","ip":"192.168.1.50","rssi":-55,"uptime_s":120,
+{"version":"0.3.0","mode":"sta","ip":"192.168.1.50","rssi":-55,"uptime_s":120,
  "universes":2,"artnet_packets":0,"ble_connected":false,"free_heap":180000,
  "time_synced":true,"programme_running":""}
 ```
@@ -102,7 +102,7 @@ curl -X POST http://esp32-dmx.local/api/wifi -H 'Content-Type: application/json'
 
 If the new network can't be joined within 15 seconds the board falls back to its own hotspot.
 
-## Time, programmes and schedule (v0.2)
+## Time, programmes and schedule (v0.3.0)
 
 Programme files and the weekly schedule are described in [programmes.md](programmes.md). Endpoints:
 
@@ -144,7 +144,7 @@ curl -X POST http://esp32-dmx.local/api/programmes/stop
 | 404 | `{"error":"no such programme"}` | Programme name doesn't exist |
 | 413 | `{"error":"programme too large ..."}` | Over 16 KB |
 | 422 | `{"error":"<reason>"}` | Programme or schedule failed validation |
-| 507 | `{"error":"storage full ..."}` | Flash filesystem full (about 128 KB total) |
+| 507 | `{"error":"storage full ..."}` | Flash filesystem full (about 190 KB total) |
 
 ## Examples
 
@@ -172,3 +172,14 @@ await fetch("http://esp32-dmx.local/api/universes/1", {
 
 - The API, Art-Net, BLE and running programmes all write to the same buffers. The most recent write wins, so don't run Art-Net software and API calls on the same channels at once.
 - Don't send updates faster than about 40 per second; the DMX output can't go faster.
+
+## Setup, key and firmware update (v0.3.0)
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/api/wifi/scan` | | `{"networks":[{"ssid","rssi","open"}]}` |
+| POST | `/api/wifi` | `{"ssid","pass"}` | Saves and restarts |
+| POST | `/api/key` | `{"key":"..."}` | Sets the API key (min 4 characters); empty string removes it. Needs the current key |
+| POST | `/api/update` | multipart form with the `.bin` | Flashes and restarts. Needs the key |
+
+`GET /api/status` also returns `api_key_set`, `sacn_packets` and `ota`. See [setup.md](setup.md).

@@ -1,6 +1,6 @@
 #pragma once
 
-#define FW_VERSION "0.2"
+#define FW_VERSION "0.3.0"
 
 // ---------- Network ----------
 #define WIFI_SSID      "YourWiFi"        // can be changed later via POST /api/wifi
@@ -8,7 +8,7 @@
 #define AP_SSID        "ESP32-DMX"       // fallback hotspot if WiFi fails
 #define AP_PASS        "dmxcontrol"      // min 8 chars
 #define HOSTNAME       "esp32-dmx"       // http://esp32-dmx.local
-#define API_KEY        ""                // set to require header X-API-Key on /api/*
+#define API_KEY        ""                // default key; set or change it at runtime on the setup page / POST /api/key (stored in flash)
 
 // ---------- Time (NTP) ----------
 // SNTP starts automatically once the board is connected to a WiFi network (not in AP mode).
@@ -36,6 +36,15 @@ static const DmxOut DMX_OUT[MAX_UNIVERSES] = {
 // ---------- Art-Net input ----------
 #define ARTNET_ENABLED 1
 #define ARTNET_UNIVERSE_OFFSET 0         // Art-Net universe N -> our index N - offset
+
+// ---------- sACN (E1.31) input ----------
+#define SACN_ENABLED   1
+#define SACN_UNIVERSE_OFFSET 1           // sACN universe N -> our index N - offset (sACN universes start at 1)
+
+// ---------- OTA updates ----------
+// Wireless firmware updates: PlatformIO upload_protocol = espota (password = API key) and
+// POST /api/update from the web UI. The first flash still needs the UART header.
+#define OTA_ENABLED    1
 
 // ---------- Bluetooth LE ----------
 #define BLE_ENABLED    1
