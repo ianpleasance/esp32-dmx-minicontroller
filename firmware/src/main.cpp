@@ -15,9 +15,8 @@
 #include <DNSServer.h>
 #include <ArduinoOTA.h>
 #include <Update.h>
-#if SACN_ENABLED
 #include <lwip/igmp.h>
-#endif
+#include <lwip/ip4_addr.h>
 #include "config.h"
 #include "webui.h"
 #if BLE_ENABLED
